@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body > canvas { display: block; width: 100vw !important; height: 100vh !important; outline: none; }
+  #status {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #ddd; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 16px;
+    pointer-events: none; white-space: pre-line;
+  }
+  #status:empty { display: none; }
+  #corner-ui {
+    position: fixed; top: 12px; right: 12px; z-index: 20;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+    font: 12px/1.4 system-ui, -apple-system, sans-serif; color: #fff;
+  }
+  .ui-btn {
+    background: #000; color: #fff;
+    border: 1px solid #fff; border-radius: 0;
+    padding: 6px 12px; cursor: pointer; font: inherit;
+  }
+  .ui-btn:hover:not(:disabled) { background: #fff; color: #000; }
+  .ui-btn:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+  .ui-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .ui-btn.primary { background: #fff; color: #000; }
+  .ui-btn.primary:hover:not(:disabled) { background: #000; color: #fff; }
+  .ui-btn.ghost { border-color: transparent; }
+  .ui-btn.ghost:hover:not(:disabled) { border-color: #fff; }
+  #mods-toggle, #file-toggle { min-width: 66px; text-align: center; }
+  .ui-panel {
+    display: none; padding: 14px; width: 256px; box-sizing: border-box;
+    background: #000; border: 1px solid #fff;
+    border-radius: 0;
+  }
+  .ui-panel.open { display: block; }
+  .panel-title {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.07em;
+    text-transform: uppercase; color: #999;
+    padding-bottom: 8px; margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  #mods-panel label {
+    display: flex; align-items: center; gap: 8px;
+    margin: 7px 0; cursor: pointer; color: #fff;
+  }
+  #mods-panel input[type="checkbox"] { accent-color: #fff; margin: 0; }
+  #mods-note { display: none; margin-top: 8px; font-size: 11px; color: #fff; }
+  #mods-reload { display: none; margin-top: 8px; width: 100%; }
+
+  .file-label { font-size: 11px; color: #999; margin-bottom: 5px; }
+  .file-path-box {
+    padding: 6px 8px; margin-bottom: 10px;
+    background: #000; border: 1px solid #fff; border-radius: 0;
+    font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #fff; word-break: break-all;
+  }
+  .file-sync-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 12px; color: #fff;
+  }
+  .file-input {
+    width: 68px; padding: 4px 6px; box-sizing: border-box; text-align: right;
+    background: #000; color: #fff;
+    border: 1px solid #fff; border-radius: 0; font: inherit;
+  }
+  .file-actions {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  }
+  #file-connect { grid-column: 1 / -1; }
+  #file-status {
+    margin-top: 10px; font-size: 11px; line-height: 1.4; color: #fff;
+  }
+  #file-status:empty { display: none; }
+
+  #fs-overlay {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(0, 0, 0, 0.6);
+    font: 13px/1.5 system-ui, -apple-system, sans-serif; color: #fff;
+  }
+  #fs-overlay.open { display: flex; }
+  #fs-modal {
+    width: 360px; max-width: calc(100vw - 32px); padding: 22px 24px; box-sizing: border-box;
+    background: #000;
+    border: 1px solid #fff;
+    border-radius: 0;
+  }
+  .fs-modal-title {
+    font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+    color: #fff; margin-bottom: 8px;
+  }
+  #fs-modal p {
+    margin: 0 0 16px; font-size: 13px; line-height: 1.55; color: #999;
+  }
+  #fs-overlay-msg {
+    margin: 0 0 14px; padding: 8px 10px; border-radius: 0;
+    background: #000; border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 12px; line-height: 1.45; color: #fff;
+  }
+  #fs-overlay-msg:empty { display: none; }
+  .fs-modal-actions { display: flex; flex-direction: column; gap: 8px; }
+  #fs-overlay-connect { padding: 8px 14px; font-size: 13px; }
+  .fs-modal-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="status">Starting…</div>
+<div id="corner-ui">
+  <button id="mods-toggle" class="ui-btn" type="button">Mods</button>
+  <div id="mods-panel" class="ui-panel">
+    <div class="panel-title">Loaded Mods</div>
+    <label><input type="checkbox" id="mod-xaerominimap"> Xaero's Minimap (26.6.2)</label>
+    <label><input type="checkbox" id="mod-xaeroworldmap"> Xaero's World Map (1.47.2)</label>
+    <label><input type="checkbox" id="mod-litematica"> Litematica (0.26.3)</label>
+    <div id="mods-note">Reload page to apply changes.</div>
+    <button id="mods-reload" class="ui-btn primary" type="button">Reload</button>
+  </div>
+  <button id="file-toggle" class="ui-btn" type="button">File</button>
+  <div id="file-panel" class="ui-panel">
+    <div class="panel-title">Local Storage</div>
+    <div class="file-label">Connected Folder</div>
+    <div id="file-path" class="file-path-box">Not connected</div>
+    <label class="file-sync-row">
+      <span>Sync Interval (s)</span>
+      <input id="file-sync-time" class="file-input" type="number" min="5" step="1" value="30">
+    </label>
+    <div class="file-actions">
+      <button id="file-connect" class="ui-btn primary" type="button">Connect Folder</button>
+      <button id="file-sync-now" class="ui-btn" type="button">Sync Now</button>
+      <button id="file-disconnect" class="ui-btn" type="button">Disconnect</button>
+    </div>
+    <div id="file-status"></div>
+  </div>
+</div>
+<div id="fs-overlay">
+  <div id="fs-modal">
+    <div class="fs-modal-title">Local Persistent Storage</div>
+    <p>Link a local folder to automatically save and restore your worlds + settings.</p>
+    <div id="fs-overlay-msg"></div>
+    <div class="fs-modal-actions">
+      <button id="fs-overlay-connect" class="ui-btn primary" type="button">Connect Local Folder</button>
+      <div class="fs-modal-sub">
+        <button id="fs-overlay-later" class="ui-btn" type="button">Not Now</button>
+        <button id="fs-overlay-never" class="ui-btn ghost" type="button">Don't Show Again</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module">
+// main.js by its content hash (build.json): a cache that kept an older one
+// would pair it with this build's game.
+const files = await fetch("build.json", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js");
+</script>
+</body>
+</html>
