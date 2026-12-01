@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon — Autoserver</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body > canvas { display: block; width: 100vw !important; height: 100vh !important; outline: none; }
+  #status {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #ddd; font: 16px/1.5 system-ui, sans-serif; text-align: center; padding: 16px;
+    pointer-events: none; white-space: pre-line;
+  }
+  #status:empty { display: none; }
+  #corner-ui {
+    position: fixed; top: 12px; right: 12px; z-index: 20;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+    font: 12px/1.4 system-ui, -apple-system, sans-serif; color: #fff;
+  }
+  .ui-btn {
+    background: #000; color: #fff;
+    border: 1px solid #fff; border-radius: 0;
+    padding: 6px 12px; cursor: pointer; font: inherit;
+  }
+  .ui-btn:hover:not(:disabled) { background: #fff; color: #000; }
+  .ui-btn:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+  .ui-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .ui-btn.primary { background: #fff; color: #000; }
+  .ui-btn.primary:hover:not(:disabled) { background: #000; color: #fff; }
+  .ui-btn.ghost { border-color: transparent; }
+  .ui-btn.ghost:hover:not(:disabled) { border-color: #fff; }
+  #mods-toggle, #file-toggle { min-width: 66px; text-align: center; }
+  .ui-panel {
+    display: none; padding: 14px; width: 256px; box-sizing: border-box;
+    background: #000; border: 1px solid #fff;
+    border-radius: 0;
+  }
+  .ui-panel.open { display: block; }
+  .panel-title {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.07em;
+    text-transform: uppercase; color: #999;
+    padding-bottom: 8px; margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  #mods-panel label {
+    display: flex; align-items: center; gap: 8px;
+    margin: 7px 0; cursor: pointer; color: #fff;
+  }
+  #mods-panel input[type="checkbox"] { accent-color: #fff; margin: 0; }
+  #mods-note { display: none; margin-top: 8px; font-size: 11px; color: #fff; }
+  #mods-reload { display: none; margin-top: 8px; width: 100%; }
+
+  .file-label { font-size: 11px; color: #999; margin-bottom: 5px; }
+  .file-path-box {
+    padding: 6px 8px; margin-bottom: 10px;
+    background: #000; border: 1px solid #fff; border-radius: 0;
+    font: 11px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #fff; word-break: break-all;
+  }
+  .file-sync-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 12px; color: #fff;
+  }
+  .file-input {
+    width: 68px; padding: 4px 6px; box-sizing: border-box; text-align: right;
+    background: #000; color: #fff;
+    border: 1px solid #fff; border-radius: 0; font: inherit;
+  }
+  .file-actions {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  }
+  #file-connect { grid-column: 1 / -1; }
+  #file-status {
+    margin-top: 10px; font-size: 11px; line-height: 1.4; color: #fff;
+  }
+  #file-status:empty { display: none; }
+
+  #fs-overlay {
+    position: fixed; inset: 0; z-index: 30; display: none;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(0, 0, 0, 0.6);
+    font: 13px/1.5 system-ui, -apple-system, sans-serif; color: #fff;
+  }
+  #fs-overlay.open { display: flex; }
+  #fs-modal {
+    width: 360px; max-width: calc(100vw - 32px); padding: 22px 24px; box-sizing: border-box;
+    background: #000;
+    border: 1px solid #fff;
+    border-radius: 0;
+  }
+  .fs-modal-title {
+    font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+    color: #fff; margin-bottom: 8px;
+  }
+  #fs-modal p {
+    margin: 0 0 16px; font-size: 13px; line-height: 1.55; color: #999;
+  }
+  #fs-overlay-msg {
+    margin: 0 0 14px; padding: 8px 10px; border-radius: 0;
+    background: #000; border: 1px solid rgba(255, 255, 255, 0.2);
+    font-size: 12px; line-height: 1.45; color: #fff;
+  }
+  #fs-overlay-msg:empty { display: none; }
+  .fs-modal-actions { display: flex; flex-direction: column; gap: 8px; }
+  #fs-overlay-connect { padding: 8px 14px; font-size: 13px; }
+  .fs-modal-sub { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="status">Starting…</div>
+<div id="corner-ui">
+  <button id="mods-toggle" class="ui-btn" type="button">Mods</button>
+  <div id="mods-panel" class="ui-panel">
+    <div class="panel-title">Loaded Mods</div>
+    <label><input type="checkbox" id="mod-xaerominimap"> Xaero's Minimap (26.6.2)</label>
+    <label><input type="checkbox" id="mod-xaeroworldmap"> Xaero's World Map (1.47.2)</label>
+    <label><input type="checkbox" id="mod-litematica"> Litematica (0.26.3)</label>
+    <div id="mods-note">Reload page to apply changes.</div>
+    <button id="mods-reload" class="ui-btn primary" type="button">Reload</button>
+  </div>
+  <button id="file-toggle" class="ui-btn" type="button">File</button>
+  <div id="file-panel" class="ui-panel">
+    <div class="panel-title">Local Storage</div>
+    <div class="file-label">Connected Folder</div>
+    <div id="file-path" class="file-path-box">Not connected</div>
+    <label class="file-sync-row">
+      <span>Sync Interval (s)</span>
+      <input id="file-sync-time" class="file-input" type="number" min="5" step="1" value="30">
+    </label>
+    <div class="file-actions">
+      <button id="file-connect" class="ui-btn primary" type="button">Connect Folder</button>
+      <button id="file-sync-now" class="ui-btn" type="button">Sync Now</button>
+      <button id="file-disconnect" class="ui-btn" type="button">Disconnect</button>
+    </div>
+    <div id="file-status"></div>
+  </div>
+</div>
+<div id="fs-overlay">
+  <div id="fs-modal">
+    <div class="fs-modal-title">Local Persistent Storage</div>
+    <p>Link a local folder to automatically save and restore your worlds + settings.</p>
+    <div id="fs-overlay-msg"></div>
+    <div class="fs-modal-actions">
+      <button id="fs-overlay-connect" class="ui-btn primary" type="button">Connect Local Folder</button>
+      <div class="fs-modal-sub">
+        <button id="fs-overlay-later" class="ui-btn" type="button">Not Now</button>
+        <button id="fs-overlay-never" class="ui-btn ghost" type="button">Don't Show Again</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+/*
+ * Add Manoobcraft to the native Minecraft servers.dat before Horizon loads.
+ * Horizon prefers OPFS ("horizon" directory), falling back to IndexedDB
+ * database "horizon", object store "files".
+ */
+globalThis.__seedManoobcraft = async function () {
+  const FILE_PATH = ".local/horizon-client/26.3/servers.dat";
+  const SERVER_NAME = "Manoobcraft";
+  const SERVER_IP = "wss://s.manoob.top";
+
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  class Reader {
+    constructor(bytes) { this.b = bytes; this.v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); this.o = 0; }
+    need(n) { if (this.o + n > this.b.length) throw new Error("Truncated NBT"); }
+    u8() { this.need(1); return this.v.getUint8(this.o++); }
+    i8() { this.need(1); return this.v.getInt8(this.o++); }
+    i16() { this.need(2); const x=this.v.getInt16(this.o); this.o+=2; return x; }
+    u16() { this.need(2); const x=this.v.getUint16(this.o); this.o+=2; return x; }
+    i32() { this.need(4); const x=this.v.getInt32(this.o); this.o+=4; return x; }
+    i64() { this.need(8); const x=this.v.getBigInt64(this.o); this.o+=8; return x; }
+    f32() { this.need(4); const x=this.v.getFloat32(this.o); this.o+=4; return x; }
+    f64() { this.need(8); const x=this.v.getFloat64(this.o); this.o+=8; return x; }
+    bytes(n) { this.need(n); const x=this.b.slice(this.o,this.o+n); this.o+=n; return x; }
+    str() { return dec.decode(this.bytes(this.u16())); }
+  }
+  class Writer {
+    constructor() { this.a=[]; this.v=new DataView(new ArrayBuffer(8)); }
+    raw(b) { for (const x of b) this.a.push(x); }
+    u8(x) { this.a.push(x&255); }
+    i8(x) { this.u8(x); }
+    i16(x) { this.v.setInt16(0,x); this.raw(new Uint8Array(this.v.buffer,0,2)); }
+    u16(x) { this.v.setUint16(0,x); this.raw(new Uint8Array(this.v.buffer,0,2)); }
+    i32(x) { this.v.setInt32(0,x); this.raw(new Uint8Array(this.v.buffer,0,4)); }
+    i64(x) { this.v.setBigInt64(0,BigInt(x)); this.raw(new Uint8Array(this.v.buffer,0,8)); }
+    f32(x) { this.v.setFloat32(0,x); this.raw(new Uint8Array(this.v.buffer,0,4)); }
+    f64(x) { this.v.setFloat64(0,x); this.raw(new Uint8Array(this.v.buffer,0,8)); }
+    str(s) { const b=enc.encode(s); this.u16(b.length); this.raw(b); }
+    result() { return new Uint8Array(this.a); }
+  }
+  function readPayload(r,t) {
+    switch(t) {
+      case 1: return r.i8();
+      case 2: return r.i16();
+      case 3: return r.i32();
+      case 4: return r.i64();
+      case 5: return r.f32();
+      case 6: return r.f64();
+      case 7: return r.bytes(r.i32());
+      case 8: return r.str();
+      case 9: { const et=r.u8(), n=r.i32(), a=[]; for(let i=0;i<n;i++) a.push(readPayload(r,et)); return {elementType:et,items:a}; }
+      case 10: { const a=[]; for(;;) { const et=r.u8(); if(!et) break; const name=r.str(); a.push({type:et,name,value:readPayload(r,et)}); } return a; }
+      case 11: { const n=r.i32(), a=[]; for(let i=0;i<n;i++) a.push(r.i32()); return a; }
+      case 12: { const n=r.i32(), a=[]; for(let i=0;i<n;i++) a.push(r.i64()); return a; }
+      default: throw new Error("Unsupported NBT tag " + t);
+    }
+  }
+  function readNbt(bytes) {
+    let raw=bytes;
+    if (raw[0]===31 && raw[1]===139) raw=new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const r=new Reader(raw), type=r.u8();
+    if(type!==10) throw new Error("servers.dat root is not a compound");
+    const name=r.str();
+    return {type,name,value:readPayload(r,10)};
+  }
+  function writePayload(w,t,v) {
+    switch(t) {
+      case 1: w.i8(v); break;
+      case 2: w.i16(v); break;
+      case 3: w.i32(v); break;
+      case 4: w.i64(v); break;
+      case 5: w.f32(v); break;
+      case 6: w.f64(v); break;
+      case 7: w.i32(v.length); w.raw(v); break;
+      case 8: w.str(v); break;
+      case 9: w.u8(v.elementType); w.i32(v.items.length); for(const x of v.items) writePayload(w,v.elementType,x); break;
+      case 10: for(const x of v) { w.u8(x.type); w.str(x.name); writePayload(w,x.type,x.value); } w.u8(0); break;
+      case 11: w.i32(v.length); for(const x of v) w.i32(x); break;
+      case 12: w.i32(v.length); for(const x of v) w.i64(x); break;
+      default: throw new Error("Unsupported NBT tag " + t);
+    }
+  }
+  async function encodeNbt(root) {
+    const w=new Writer(); w.u8(10); w.str(root.name||""); writePayload(w,10,root.value);
+    const compressed=await new Response(new Blob([w.result()]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer();
+    return new Uint8Array(compressed);
+  }
+  function tag(compound,name) { return compound.find(x=>x.name===name); }
+  function setString(compound,name,value) {
+    const old=tag(compound,name);
+    if(old) { old.type=8; old.value=value; }
+    else compound.push({type:8,name,value});
+  }
+  function updateServer(bytes) {
+    let root;
+    if(bytes) root=bytes;
+    return (async()=>{
+      let nbt=bytes ? await readNbt(bytes) : {type:10,name:"",value:[]};
+      let list=tag(nbt.value,"servers");
+      if(!list) { list={type:9,name:"servers",value:{elementType:10,items:[]}}; nbt.value.push(list); }
+      if(list.type!==9 || list.value.elementType!==10) throw new Error("Unexpected servers list format");
+      let found=list.value.items.find(s=>{
+        const n=tag(s,"name")?.value, ip=tag(s,"ip")?.value;
+        return n===SERVER_NAME || ip===SERVER_IP;
+      });
+      if(found) {
+        setString(found,"name",SERVER_NAME);
+        setString(found,"ip",SERVER_IP);
+        if(!tag(found,"acceptTextures")) found.push({type:1,name:"acceptTextures",value:1});
+      } else {
+        list.value.items.push({type:10,name:"",value:[
+          {type:8,name:"name",value:SERVER_NAME},
+          {type:8,name:"ip",value:SERVER_IP},
+          {type:1,name:"acceptTextures",value:1}
+        ]});
+      }
+      return encodeNbt(nbt);
+    })();
+  }
+  function request(req) {
+    return new Promise((resolve,reject)=>{ req.onsuccess=()=>resolve(req.result); req.onerror=()=>reject(req.error); });
+  }
+  async function openDb() {
+    const req=indexedDB.open("horizon",1);
+    req.onupgradeneeded=()=>{ if(!req.result.objectStoreNames.contains("files")) req.result.createObjectStore("files"); };
+    return request(req);
+  }
+  async function walkOpfs(dir,prefix="") {
+    const found=[];
+    for await (const [name,handle] of dir.entries()) {
+      const path=prefix ? prefix+"/"+name : name;
+      if(handle.kind==="directory") found.push(...await walkOpfs(handle,path));
+      else if(name==="servers.dat") found.push(path);
+    }
+    return found;
+  }
+  async function opfsFile(root,path,create=false) {
+    const parts=path.split("/"); let dir=root;
+    for(const p of parts.slice(0,-1)) dir=await dir.getDirectoryHandle(p,{create});
+    return dir.getFileHandle(parts.at(-1),{create});
+  }
+
+  let db=null, opfs=null, idbPaths=[], opfsPaths=[];
+  try { db=await openDb(); idbPaths=(await request(db.transaction("files","readonly").objectStore("files").getAllKeys())).filter(x=>String(x).endsWith("servers.dat")); } catch(e) { console.warn("Autoserver: IndexedDB unavailable",e); }
+  try { opfs=await (await navigator.storage.getDirectory()).getDirectoryHandle("horizon",{create:true}); opfsPaths=await walkOpfs(opfs); } catch(e) { console.warn("Autoserver: OPFS unavailable",e); }
+
+  const path=opfsPaths[0] || idbPaths[0] || FILE_PATH;
+  let existing=null;
+  try { const f=await opfsFile(opfs,path,false); existing=new Uint8Array(await (await f.getFile()).arrayBuffer()); } catch {}
+  if(!existing && db && idbPaths.length) {
+    try { const rec=await request(db.transaction("files","readonly").objectStore("files").get(path)); if(rec?.data) existing=new Uint8Array(rec.data); } catch {}
+  }
+  const data=await updateServer(existing);
+  if(opfs) {
+    try {
+      const f=await opfsFile(opfs,path,true), writable=await f.createWritable();
+      await writable.write(data); await writable.close();
+    } catch(e) { console.warn("Autoserver: could not write OPFS server list",e); }
+  }
+  if(db) {
+    try {
+      const tx=db.transaction("files","readwrite");
+      tx.objectStore("files").put({data,modified:Date.now()},path);
+      await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);});
+    } catch(e) { console.warn("Autoserver: could not write IndexedDB server list",e); }
+  }
+  console.info("Autoserver: Manoobcraft server entry prepared at",path);
+};
+</script>
+
+<script type="module">
+// main.js by its content hash (build.json): a cache that kept an older one
+// would pair it with this build's game.
+const files = await fetch("build.json", { cache: "no-store" }).then((r) => r.json()).catch(() => ({}));
+await globalThis.__seedManoobcraft();
+await import(files["main.js"] ? `./main.js?v=${files["main.js"]}` : "./main.js");
+</script>
+</body>
+</html>
